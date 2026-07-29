@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تقرير فريق المقابلات</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+
+<style>
+body{
+    font-family:Cairo,sans-serif;
+    background:#f4f6f8;
+    margin:0;
+    padding:20px;
+}
+
+.container{
+    max-width:1200px;
+    margin:auto;
+}
+    
+
+
+
+.card{
+    background:#fff;
+    padding:20px;
+    border-radius:15px;
+    box-shadow:0 4px 15px rgba(0,0,0,.08);
+    margin-bottom:20px;
+}
+
+input,select{
+    width:100%;
+    padding:12px;
+    border:1px solid #ddd;
+    border-radius:10px;
+    margin-bottom:10px;
+    box-sizing:border-box;
+}
+
+button{
+    background:#c8102e;
+    color:#fff;
+    border:none;
+    padding:12px 20px;
+    border-radius:10px;
+    cursor:pointer;
+    margin:5px;
+}
+
+button:hover{opacity:.9}
+
+button.reset-btn{
+    background:#e67e22;
+}
+
+button.reset-btn:hover{opacity:.9}
+
+.member{
+    border:1px solid #eee;
+    padding:10px;
+    border-radius:10px;
+    margin-top:10px;
+}
+
+textarea{
+    width:100%;
+    height:400px;
+    padding:15px;
+    border-radius:10px;
+    box-sizing:border-box;
+}
+
+.confirm-overlay{
+    display:none;
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,.5);
+    z-index:999;
+    align-items:center;
+    justify-content:center;
+}
+
+.confirm-overlay.active{
+    display:flex;
+}
+
+.confirm-box{
+    background:#fff;
+    padding:30px;
+    border-radius:15px;
+    text-align:center;
+    max-width:350px;
+    width:90%;
+    box-shadow:0 10px 40px rgba(0,0,0,.2);
+}
+
+.confirm-box h3{
+    margin-top:0;
+    font-size:1.2rem;
+}
+
+.confirm-box p{
+    color:#555;
+    margin-bottom:25px;
+}
+
+.confirm-actions{
+    display:flex;
+    gap:10px;
+    justify-content:center;
+}
+
+.confirm-actions button{
+    flex:1;
+}
+
+.btn-cancel-confirm{
+    background:#aaa;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="card">
+<h2>إضافة / تعديل عضو</h2>
+
+<input id="name" placeholder="اسم العضو">
+
+<select id="rank">
+<option value="6">رتبة 6️⃣</option>
+<option value="5">رتبة 5️⃣</option>
+</select>
+
+<input id="interviews" type="number" placeholder="عدد المقابلات">
+<input id="asf" type="number" placeholder="عدد ASF">
+<input id="revives" type="number" placeholder="عدد دوريات الإنعاش ">
+
+<button id="saveBtn" onclick="addOrUpdate()">إضافة</button>
+<button onclick="cancelEdit()">إلغاء</button>
+</div>
+
+<div class="card">
+<h2>الأعضاء</h2>
+<button class="reset-btn" onclick="confirmReset()">🔄 إعادة تعيين الأرقام</button>
+<div id="members"></div>
+</div>
+
+<div class="card">
+<button onclick="generateReport()">إنشاء التقرير</button>
+<button onclick="copyReport()">نسخ التقرير</button>
+<textarea id="report"></textarea>
+</div>
+
+</div>
+
+<!-- Confirm Dialog -->
+<div class="confirm-overlay" id="confirmOverlay">
+<div class="confirm-box">
+    <h3>⚠️ تأكيد إعادة التعيين</h3>
+    <p>سيتم إعادة تعيين جميع الأرقام (المقابلات، ASF، دوريات الإنعاش) إلى صفر لجميع الأعضاء. لن يتم حذف أي عضو.</p>
+    <div class="confirm-actions">
+        <button onclick="doReset()">✅ تأكيد</button>
+        <button class="btn-cancel-confirm" onclick="closeConfirm()">❌ إلغاء</button>
+    </div>
+</div>
+</div>
+
+<script>
+
+let members = JSON.parse(localStorage.getItem("interviewTeam")) || [];
+let editId = null;
+
+function save(){
+    localStorage.setItem("interviewTeam", JSON.stringify(members));
+}
+
+function resetForm(){
+    document.getElementById("name").value = "";
+    document.getElementById("rank").value = "6";
+    document.getElementById("interviews").value = "";
+    document.getElementById("asf").value = "";
+    document.getElementById("revives").value = "";
+    editId = null;
+    document.getElementById("saveBtn").innerText = "إضافة";
+}
+
+function cancelEdit(){
+    resetForm();
+}
+
+function addOrUpdate(){
+    const name = document.getElementById("name").value;
+    const rank = parseInt(document.getElementById("rank").value);
+    const interviews = parseInt(document.getElementById("interviews").value) || 0;
+    const asf = parseInt(document.getElementById("asf").value) || 0;
+    const revives = parseInt(document.getElementById("revives").value) || 0;
+
+    if(editId !== null){
+        const index = members.findIndex(m => m.id === editId);
+        if(index !== -1){
+            members[index] = { id: editId, name, rank, interviews, asf, revives };
+        }
+    } else {
+        members.push({ id: Date.now(), name, rank, interviews, asf, revives });
+    }
+
+    save();
+    render();
+    resetForm();
+}
+
+function editMember(id){
+    const m = members.find(x => x.id === id);
+    document.getElementById("name").value = m.name;
+    document.getElementById("rank").value = m.rank;
+    document.getElementById("interviews").value = m.interviews;
+    document.getElementById("asf").value = m.asf;
+    document.getElementById("revives").value = m.revives;
+    editId = id;
+    document.getElementById("saveBtn").innerText = "تعديل ✏️";
+}
+
+function deleteMember(id){
+    members = members.filter(m => m.id !== id);
+    save();
+    render();
+}
+
+/* RESET NUMBERS */
+function confirmReset(){
+    document.getElementById("confirmOverlay").classList.add("active");
+}
+
+function closeConfirm(){
+    document.getElementById("confirmOverlay").classList.remove("active");
+}
+
+function doReset(){
+    members = members.map(m => ({ ...m, interviews: 0, asf: 0, revives: 0 }));
+    save();
+    render();
+    closeConfirm();
+}
+
+function render(){
+    const box = document.getElementById("members");
+    box.innerHTML = "";
+    members.forEach(m => {
+        box.innerHTML += `
+        <div class="member">
+            <b>${m.name}</b><br>
+            رتبة: ${m.rank}<br>
+            مقابلات: ${m.interviews}<br>
+            ASF: ${m.asf}<br>
+            الدوريات الإنعاش: ${m.revives}<br><br>
+            <button onclick="editMember(${m.id})">تعديل ✏️</button>
+            <button onclick="deleteMember(${m.id})">حذف 🗑️</button>
+        </div>
+        `;
+    });
+}
+
+function numberEmoji(n){
+    const e = { 0:"0️⃣",1:"1️⃣",2:"2️⃣",3:"3️⃣",4:"4️⃣",5:"5️⃣",6:"6️⃣",7:"7️⃣",8:"8️⃣",9:"9️⃣" };
+    return e[n] || n;
+}
+
+function progress(a,b){
+    return `(${numberEmoji(a)} / ${numberEmoji(b)})`;
+}
+
+function block(m){
+    const reqI = m.rank==6?4:3;
+    const reqA = 3;
+    const reqR = 9;
+    const rI = Math.max(0,reqI-m.interviews);
+    const rA = Math.max(0,reqA-m.asf);
+    const rR = Math.max(0,reqR-m.revives);
+
+    return `
+### Dr: ${m.name}
+
+المهام:
+- ${progress(m.interviews,reqI)}  حضور مقابلات 
+- ${progress(m.asf,reqA)}  (ASF حضور دوريه)   
+- ${progress(m.revives,reqR)} دوريات الإنعاش
+
+المتبقي:
+-      ${numberEmoji(rI)}    حضور مقابلات 
+-      ${numberEmoji(rA)}     حضور دوريه(ASF)  
+- ${numberEmoji(rR)}   دوريات إنعاش متبقية       
+
+`;
+}
+
+function generateReport(){
+    let r = `# تقرير رتب 5️⃣/6️⃣ فريق المقابلات\n\n## رتبة 6️⃣\n\n`;
+    members.filter(m=>m.rank==6).forEach(m=>r+=block(m));
+    r += `\n## رتبة 5️⃣\n\n`;
+    members.filter(m=>m.rank==5).forEach(m=>r+=block(m));
+    document.getElementById("report").value = r;
+}
+
+function copyReport(){
+    navigator.clipboard.writeText(document.getElementById("report").value);
+    alert("تم النسخ");
+}
+
+render();
+
+</script>
+</body>
+</html>
